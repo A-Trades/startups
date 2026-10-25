@@ -475,12 +475,13 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;heigh
 /* ── TABS ── */
 .report-tabs{display:flex;border-bottom:1px solid var(--border);margin-bottom:0;background:#fff;border-radius:var(--r2) var(--r2) 0 0;overflow:hidden;border:1px solid var(--border);}
 .tab-btn{
-  flex:1;padding:12px 8px;font-size:11px;font-weight:700;letter-spacing:.04em;
-  color:var(--muted);background:transparent;border:none;cursor:pointer;
-  border-bottom:2px solid transparent;transition:all .15s;
+  flex:1;padding:14px 8px;font-size:13px;font-weight:700;letter-spacing:.04em;
+  color:var(--ink);background:var(--bg2);border:none;border-right:1px solid var(--border);cursor:pointer;
+  border-bottom:3px solid var(--border);transition:all .15s;
   font-family:'Inter',sans-serif;
 }
-.tab-btn:hover{color:var(--ink);background:var(--bg2);}
+.tab-btn:last-child{border-right:none;}
+.tab-btn:hover{color:var(--accent);background:#e6ecf7;border-bottom-color:var(--accent);}
 .tab-btn.active{color:var(--accent);border-bottom-color:var(--accent);background:#fff;}
 .tab-panel{display:none;}
 .tab-panel.active{display:block;}
