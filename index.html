@@ -1719,6 +1719,7 @@ html, body { max-width: 100%; overflow-x: hidden; }
       <div class="step-sub">Be specific &mdash; describe the customer, the problem, and how you make money. The more detail, the more accurate your verdict.</div>
       <textarea id="idea-text" placeholder="e.g. A mobile dog grooming van in suburban Charlotte. Monthly subscription at $75/month per dog, start solo, add a second van after 6 months..." style="width:100%;background:#fff;border:1px solid var(--border2);border-radius:var(--r);padding:14px 16px;font-size:14px;font-family:Inter,sans-serif;color:var(--ink);resize:vertical;min-height:140px;outline:none;margin-bottom:8px;line-height:1.6;" oninput="updateWordCount()"></textarea>
       <div style="font-size:11px;color:var(--faint);text-align:right;margin-bottom:24px;"><span id="word-count">0</span> / 500 words</div>
+      <div id="idea-hint" style="font-size:12px;color:var(--maybe);margin-bottom:16px;min-height:16px;"></div>
 
       <div style="border-top:1px solid var(--border);padding-top:20px;margin-bottom:8px;">
         <div style="font-size:13px;font-weight:700;color:var(--ink);margin-bottom:2px;">Quick founder profile</div>
@@ -3128,6 +3129,12 @@ function updateIdeaBtn() {
   var words = t.value.trim().split(/\s+/).filter(function(w){ return w.length>0; }).length;
   var profileComplete = ideaProfile.age!=null && ideaProfile.cap!=null && ideaProfile.hrs!=null;
   btn.disabled = words < 5 || !profileComplete;
+  var hint = document.getElementById('idea-hint');
+  if(hint){
+    if(t.value.trim().length>0 && words<5) hint.textContent='Add a few more words so we can tell what you mean (at least 5 words).';
+    else if(words>=5 && !profileComplete) hint.textContent='Pick your age, starting capital, and weekly hours below to continue.';
+    else hint.textContent='';
+  }
 }
 
 function updateWordCount() {
@@ -3166,13 +3173,15 @@ function wireIdeaProfile() {
 
 async function analyzeIdea() {
   var text = document.getElementById('idea-text');
-  if(!text||text.value.trim().length<10) return;
+  if(!text||text.value.trim().length<1) return;
   if(ideaProfile.age==null || ideaProfile.cap==null || ideaProfile.hrs==null) return;
   var ideaText = text.value.trim();
+  var cls = classifyIdea(ideaText);
+  if(cls.kind==='blocked'){ showBlockedIdea(cls); return; }
   S.age = ideaProfile.age; S.cap = ideaProfile.cap; S.hrs = ideaProfile.hrs;
   var age=S.age; var exp=S.exp||'some'; var hrs=S.hrs; var cap=S.cap;
   showScreen('idea-loading');
-  var msgs=['Searching live market data...','Finding real competitors...','Checking failure patterns...','Building your honest report...'];
+  var msgs=['Reading your idea...','Matching it to a business type...','Checking it against your profile...','Building your report...'];
   var mi=0; var lm=document.getElementById('loading-msg');
   var iv=setInterval(function(){ if(mi<msgs.length-1&&lm) lm.textContent=msgs[++mi]; },1800);
 
@@ -3228,7 +3237,288 @@ async function analyzeIdea() {
   }
 }
 
+var BTYPES = {
+ service: {label:"Local service", def:"People in your area hire you to do a job, like car detailing, lawn care, or tutoring.",
+  capMin:0, capText:"$0 to $1,500", capNote:"Mostly tools, supplies, insurance, and a few ads. Your time is the main cost.", capShort:"", hrsNeed:10, hoursText:"10 to 25 hrs/week", exp:"Some helpful", expNote:"You need to be good at the job. The business skills you can learn as you go.", base:58, risk:42, diff:44,
+  money:"You charge per job, per visit, or on a monthly plan for repeat customers.",
+  buyers:"Homeowners, landlords, or small businesses near you who would rather pay someone reliable than do it themselves.",
+  mustBeTrue:["At least 3 local people say they would pay your price","Your price covers supplies, travel time, and insurance with a profit per hour","You can reach your first 10 customers through one channel, like neighbors or local groups"],
+  risks:["Underpricing: many new operators forget travel time, supplies, and insurance","Income depends on your own hours until you can hire help","Some trades need a license or insurance, so check local rules"],
+  advantages:["Low startup cost, so you can test with real customers quickly","Customers pay for results they can see, so reviews and referrals build fast","Easy to start part-time and grow"],
+  competitors:[{name:"Established local companies",threat:"High",weakness:"Often booked out or slow to reply, and usually charge more"},{name:"Franchises and app-based platforms",threat:"Medium",weakness:"Take a cut of every job and rarely build a personal relationship"},{name:"Part-time individuals",threat:"Medium",weakness:"Inconsistent, often uninsured, and hard to rebook"}],
+  fail:"Most service startups struggle with underpricing and finding steady customers, not with the work itself.",
+  speed:"Often a first paying customer within 1 to 4 weeks if you start with people you know. This is an estimate.",
+  plan:["Days 1 to 7, research. Do: find 3 local competitors, note their prices and reviews, and talk to 5 likely customers about what they pay now and what annoys them. Why: you learn the going rate and the gap you can fill. Time: about 6 hours. Cost: $0. Good sign: several busy competitors with steady reviews.","Days 8 to 14, costs and pricing. Do: list your supplies, travel time, and insurance, then set a price that leaves a profit per hour. Check your local license rules. Why: many service businesses lose money by underpricing. Time: about 4 hours. Cost: $0 to $100.","Days 15 to 21, test an offer. Do: offer your service to 3 to 5 people at a small discount and ask for a review. Why: a paying customer is the real test. Time: 5 to 10 hours. Cost: $0 to $150.","Days 22 to 30, review and decide. Do: count conversations, offers made, and paying customers, and work out your profit per hour. Why: it shows whether to continue, change the price, or change the customer. Time: about 2 hours. Cost: $0. Good sign: at least one repeat customer or referral."]},
+ storefront: {label:"Storefront", def:"Customers come to a physical place you rent or own, like a shop, salon, or gym.",
+  capMin:15000, capText:"$15,000 to $100,000+ (rough estimate)", capNote:"Rent and deposit, build-out, equipment, inventory, licenses, and several months of running costs.", capShort:"A physical space usually costs far more than most people have saved: rent, build-out, equipment, and inventory add up before the first sale. Test demand cheaply first, for example with a pop-up or a market stall.", hrsNeed:40, hoursText:"40+ hrs/week", exp:"Helpful", expNote:"Running a shop involves staff, inventory, and local rules.", base:50, risk:62, diff:58,
+  money:"You sell products or services to people who walk in. Your margins have to cover rent, staff, and inventory.",
+  buyers:"People who live, work, or pass near your location, plus repeat regulars.",
+  mustBeTrue:["Enough foot traffic or local demand to cover rent every month","Your margins still work after rent, staff, and inventory","You have enough cash to last several months before the shop breaks even"],
+  risks:["Fixed costs like rent and utilities continue in slow months","A bad location is hard to fix once you sign a lease","Inventory ties up cash"],
+  advantages:["Customers can see and trust a real place","Regulars can create steady income","You control the whole customer experience"],
+  competitors:[{name:"Established shops nearby",threat:"High",weakness:"Loyal customers, but often dated or narrow in what they offer"},{name:"Online sellers and big chains",threat:"High",weakness:"Cheaper and convenient, but impersonal"},{name:"Other new local businesses",threat:"Medium",weakness:"Competing for the same rent and foot traffic"}],
+  fail:"Storefronts often fail when rent and other fixed costs are higher than the sales the location can support.",
+  speed:"Usually months, not weeks: you need a lease, a build-out, and an opening before the first sale. A pop-up can test demand much sooner. This is an estimate.",
+  plan:["Days 1 to 7, research. Do: visit 3 similar shops at different times, count customers, note prices, and talk to 5 nearby people about what they wish existed. Why: foot traffic and prices decide whether you can pay the rent. Time: about 8 hours. Cost: $0. Good sign: competitors that are busy most of the time.","Days 8 to 14, costs and pricing. Do: get rent quotes for 2 or 3 spaces, list every monthly cost, and work out how many sales per day you need to break even. Why: this number decides if the idea works. Time: about 8 hours. Cost: $0.","Days 15 to 21, test an offer. Do: sell a small version at a market, a pop-up, or online and track sales per hour. Why: it tests demand before you sign a lease. Time: 10 to 15 hours. Cost: $50 to $300 for fees and supplies.","Days 22 to 30, review and decide. Do: compare your test sales with your break-even number and decide whether to keep testing, find a cheaper space, or stop. Why: a lease is a large commitment. Time: about 3 hours. Cost: $0."]},
+ food: {label:"Food business", def:"You make and sell food, like a bakery, food truck, or catering, with licenses and inspections.",
+  reg:"Food businesses usually need a permit and an inspection. Home-kitchen rules, often called cottage food laws, vary by state.", capMin:2000, capText:"$2,000 to $50,000+", capNote:"Depends on a home kitchen, a truck, or a leased space. Includes equipment, ingredients, permits, insurance, and packaging.", capShort:"Food businesses need equipment, permits, and insurance before the first sale. With limited capital, a home-based or market-stall version (where your state allows it) is the realistic start.", hrsNeed:25, hoursText:"25 to 40 hrs/week", exp:"Helpful", expNote:"Cooking skill matters, and so do food-safety rules and cost control.", base:50, risk:56, diff:54,
+  money:"You sell food by the item, the order, or the event. Your margin depends on ingredient and labor costs.",
+  buyers:"Local shoppers, office managers, event planners, and regulars who order again.",
+  mustBeTrue:["Your food costs leave a profit after ingredients, packaging, fees, and your time","You can legally make and sell it where you plan to (permits and kitchen rules)","People will pay your price at least 3 times in a row"],
+  risks:["Thin margins: ingredients, packaging, and fees add up quickly","Permits, inspections, and food-safety rules apply","Waste and slow days hurt more than in most businesses"],
+  advantages:["Taste is easy to test with samples","Regulars order again and tell others","You can start small with a market stall or pre-orders"],
+  competitors:[{name:"Established bakeries, restaurants, and grocery stores",threat:"High",weakness:"Often generic, and prices or hours may not suit everyone"},{name:"Chains and delivery apps",threat:"Medium",weakness:"Convenient, but impersonal and often expensive after fees"},{name:"Home cooks and other market vendors",threat:"Medium",weakness:"Small and inconsistent, but they compete for the same local buyers"}],
+  fail:"Food businesses often fail on thin margins and high fixed costs, not on taste.",
+  speed:"A market stall or pre-order can bring a first sale in 2 to 6 weeks once permits are sorted. A leased space takes much longer. This is an estimate.",
+  plan:["Days 1 to 7, research. Do: read your state's rules for selling food, visit 3 competitors, and have 5 people taste your product and tell you what they would pay. Why: the rules decide where you can sell and what you must pay for. Time: about 6 hours. Cost: $0.","Days 8 to 14, costs and pricing. Do: cost one batch down to the ingredients, packaging, and fees, then set a price that leaves a profit after your time. Why: most food businesses fail on margins. Time: about 5 hours. Cost: $20 to $100 in test ingredients.","Days 15 to 21, test an offer. Do: sell to 10 or more people by pre-order or at a market stall and note what sells out. Why: repeat orders are the real test. Time: 8 to 15 hours. Cost: $50 to $300 including fees.","Days 22 to 30, review and decide. Do: add up sales, costs, and your hours to find your profit per hour, and count how many buyers came back. Why: it shows whether the business can grow. Time: about 3 hours. Cost: $0."]},
+ buy: {label:"Buying an existing business", def:"You pay for a business that is already running, so the price and the financing matter most.",
+  capMin:50000, capText:"Usually $50,000+ (rough estimate)", capNote:"The purchase price, closing costs, working capital, and repairs. Many buyers use an SBA loan or seller financing.", capShort:"Buying an existing business usually costs far more than most people have saved. Buyers often use an SBA loan or seller financing, and lenders want to see experience and some of your own money. Talk to a lender before you look at listings.", hrsNeed:40, hoursText:"40+ hrs/week", exp:"Critical", expNote:"You are taking over operations, staff, and customers from day one.", base:52, risk:60, diff:60,
+  money:"You earn the profit the business already makes, minus loan payments and your own pay.",
+  buyers:"The business's existing customers, whom you keep by not breaking what already works.",
+  mustBeTrue:["The books are real: you have reviewed 2 to 3 years of tax returns and bank statements","The profit still covers the loan payments and a living wage for you","Key staff and customers will stay after the owner leaves"],
+  risks:["Overpaying for a business whose profits are overstated","Loan payments continue even if sales drop","Customers and staff may leave when the owner does"],
+  advantages:["It already has customers, cash flow, and a track record","It skips the slowest part of starting from zero","Sellers often help with training and may finance part of the price"],
+  competitors:[{name:"Other local businesses in the same category",threat:"High",weakness:"They also compete for the same customers, and some may be for sale too"},{name:"Chains and online alternatives",threat:"Medium",weakness:"They can undercut on price, but not on local relationships"},{name:"The former owner or staff",threat:"Medium",weakness:"They could open nearby unless a non-compete is in place"}],
+  fail:"Buyers often fail by overpaying, skipping the review of the books, or losing customers when the owner leaves.",
+  speed:"Often 3 to 9 months to find, review, finance, and close a deal. You earn from day one afterward. This is an estimate.",
+  plan:["Days 1 to 7, research. Do: decide what kind of business you can run, and call 2 lenders (including an SBA lender) to ask how much you could borrow and what they want to see. Why: financing sets your budget before you look at any listing. Time: about 6 hours. Cost: $0.","Days 8 to 14, costs and pricing. Do: browse listings for businesses like this one and, for 3 of them, ask for the asking price, yearly profit, and why the owner is selling. Why: price compared with profit shows what a fair deal looks like. Time: about 6 hours. Cost: $0.","Days 15 to 21, test the deal. Do: for your best match, ask for tax returns and bank statements, visit at different times, and talk to the owner about customers and staff. Why: this is how you find overstated profits. Time: 8 to 12 hours. Cost: $0 to $500 if an accountant reviews the books.","Days 22 to 30, review and decide. Do: work out whether the profit covers the loan payments and a living wage for you, then decide whether to make an offer or keep looking. Why: this is a large, long commitment. Time: about 4 hours. Cost: $0. Consider an accountant and a lawyer before you sign anything."]},
+ onlinestore: {label:"Online store", def:"You sell physical products over the internet, like dropshipping or print on demand.",
+  capMin:500, capText:"$500 to $5,000 (rough estimate)", capNote:"Product samples or inventory, a store subscription, and test ads.", capShort:"Most online stores need money for inventory or ads. With very little capital, print on demand or a tiny test order is the realistic start.", hrsNeed:15, hoursText:"10 to 25 hrs/week", exp:"Some helpful", expNote:"You learn product choice, ads, and customer service by doing.", base:52, risk:52, diff:52,
+  money:"You sell products for more than they cost after shipping, platform fees, and ads.",
+  buyers:"People who already shop online for this kind of product, often in a specific niche.",
+  mustBeTrue:["You earn a profit per order after product, shipping, fees, and ads","You can reach buyers for less than your profit per order","Returns and shipping problems are manageable"],
+  risks:["Ad costs can eat the whole margin","Competitors can copy a product quickly","Shipping delays, returns, and supplier problems"],
+  advantages:["Low cost to test a few products","You can reach buyers outside your town","Print on demand and dropshipping avoid holding stock"],
+  competitors:[{name:"Big marketplaces such as Amazon",threat:"High",weakness:"Low prices and fast shipping, but no personality or niche focus"},{name:"Established brands in your niche",threat:"High",weakness:"Trusted, but often slow to try new products"},{name:"Other small sellers with similar products",threat:"Medium",weakness:"Easy to copy each other, so standing out takes effort"}],
+  fail:"Online stores often fail when advertising costs more than the profit per sale.",
+  speed:"A first sale can come within 2 to 6 weeks of listing, but profit takes longer because ads and shipping add up. This is an estimate.",
+  plan:["Days 1 to 7, research. Do: pick one niche, look at 5 sellers on Etsy, Amazon, or Shopify, and note their prices, reviews, and what buyers complain about. Why: it shows if people already buy and what is missing. Time: about 6 hours. Cost: $0. Good sign: competitors with steady reviews.","Days 8 to 14, costs and pricing. Do: find 2 or 3 suppliers, get a sample or a quote, and work out your profit per order after shipping, fees, and ads. Why: a product with no margin cannot be fixed by marketing. Time: about 5 hours. Cost: $0 to $50 for a sample.","Days 15 to 21, test an offer. Do: list 1 or 2 products and send people to them from a free source, like a community or social account, and track visits and sales. Why: real clicks and orders beat guesses. Time: 6 to 10 hours. Cost: $0 to $100.","Days 22 to 30, review and decide. Do: compare visits, orders, and profit per order, and decide whether to keep going, change the product, or stop. Why: ad costs can quietly kill an online store. Time: about 2 hours. Cost: $0."]},
+ software: {label:"Software or app", def:"You build a product people subscribe to or buy.",
+  capMin:0, capText:"$0 to $10,000+", capNote:"Your time is the main cost if you build it yourself. Hosting, tools, and design add up, and hiring developers costs much more.", capShort:"", hrsNeed:25, hoursText:"25 to 40 hrs/week", exp:"Critical", expNote:"You need to build it yourself or pay someone who can.", base:52, risk:62, diff:60,
+  money:"You charge a subscription or a one-time fee for the product.",
+  buyers:"People or businesses with one specific, repeated problem the software would solve.",
+  mustBeTrue:["At least 3 people in your target group say they would pay before you build","You can build a first working version in weeks, not months","You can reach buyers through a channel you can afford"],
+  risks:["Building something nobody pays for","Larger competitors can copy a feature quickly","With $0 you must build it yourself, which takes time"],
+  advantages:["Low cost to deliver once it is built","One product can serve many customers","You can test with a simple version first"],
+  competitors:[{name:"Established software companies",threat:"High",weakness:"Broad products that often miss a niche's specific needs"},{name:"Free tools and spreadsheets",threat:"High",weakness:"Free, but manual and easy to outgrow"},{name:"Other new startups",threat:"Medium",weakness:"Often early and unproven, so trust is still being earned"}],
+  fail:"Most software startups fail by building before checking that anyone will pay.",
+  speed:"A first paying user can come within weeks if you pre-sell a simple version, or several months if you build first. This is an estimate.",
+  plan:["Days 1 to 7, research. Do: talk to 10 people in your target group about the problem, what they use now, and what it costs them. Why: software that solves a weak problem does not sell. Time: about 8 hours. Cost: $0. Good sign: people already pay for a tool or a person to solve it.","Days 8 to 14, costs and pricing. Do: sketch the simplest version that solves one problem, list what it costs to build and host, and pick a price. Why: a small first version keeps you from overbuilding. Time: about 6 hours. Cost: $0 to $50.","Days 15 to 21, test an offer. Do: show the sketch or a rough version to 10 people and ask 3 to pre-pay or commit. Why: money or a firm commitment is the real signal. Time: 8 to 12 hours. Cost: $0 to $100.","Days 22 to 30, review and decide. Do: count conversations, pre-payments, and what people asked for, and decide whether to build, change the problem, or stop. Why: it protects months of work. Time: about 2 hours. Cost: $0."]},
+ digital: {label:"Digital products and content", def:"You sell or publish courses, templates, newsletters, or a podcast.",
+  capMin:0, capText:"$0 to $1,000", capNote:"Mostly your time, plus basic tools like a mic, hosting, or a store.", capShort:"", hrsNeed:8, hoursText:"8 to 15 hrs/week", exp:"Some helpful", expNote:"You need real knowledge to teach, and consistency to build an audience.", base:54, risk:48, diff:50,
+  money:"You sell products or access, or earn from sponsors or ads once you have an audience.",
+  buyers:"People who want to learn or get something done in one specific area and trust your voice.",
+  mustBeTrue:["A specific group of people already wants this and can be reached","You can keep making it for months, because audiences build slowly","Someone will pay, either for the product or through sponsors"],
+  risks:["Audiences take months to build and many creators stop early","Free content from others competes with paid products","Income can be unsteady"],
+  advantages:["Very low cost to start","Once made, a product can sell many times","You build an audience you own"],
+  competitors:[{name:"Established creators in your topic",threat:"High",weakness:"Big audiences, but often broad and not personal"},{name:"Free videos, blogs, and communities",threat:"High",weakness:"Free, but scattered and not tailored"},{name:"Other new creators",threat:"Medium",weakness:"Competing for the same attention"}],
+  fail:"Most content businesses fail because creators stop before an audience forms or never find who will pay.",
+  speed:"A first sale can come within weeks if you pre-sell to people you already reach, but a real audience usually takes months. This is an estimate.",
+  plan:["Days 1 to 7, research. Do: find 5 creators or products in your topic, note what they charge, and read what their audience asks for. Why: it shows what people pay for and what is missing. Time: about 6 hours. Cost: $0. Good sign: people paying for similar products.","Days 8 to 14, costs and pricing. Do: outline your product in one page and decide on a price and a format. List any tools you need. Why: a clear outline tells you whether you can deliver it. Time: about 5 hours. Cost: $0 to $50.","Days 15 to 21, test an offer. Do: offer a pre-sale or a free sample to 10 people in your audience or community and ask for payment or a firm commitment. Why: people paying before it exists is the real test. Time: 6 to 10 hours. Cost: $0 to $50.","Days 22 to 30, review and decide. Do: count sample requests, pre-sales, and feedback, and decide whether to build it, change the topic, or stop. Why: it protects the time you would spend producing it. Time: about 2 hours. Cost: $0."]},
+ freelance: {label:"Online service or freelancing", def:"You do the work remotely for clients, like writing, design, bookkeeping, or consulting.",
+  capMin:0, capText:"$0 to $1,000", capNote:"A laptop and a few tools; your skills are the main asset.", capShort:"", hrsNeed:10, hoursText:"10 to 25 hrs/week", exp:"Critical", expNote:"Clients pay for proven skill, so samples or past work matter.", base:58, risk:40, diff:42,
+  money:"You charge by the hour, by the project, or a monthly retainer.",
+  buyers:"Small businesses and individuals who need the work done but cannot afford, or do not need, a full-time hire.",
+  mustBeTrue:["You can show 2 or 3 samples or past results","At least 3 prospects say they would pay your rate","You can find clients through one channel you can keep using"],
+  risks:["Income is unsteady until you have repeat clients","You trade time for money, so income is capped by your hours","Some fields need a license or credential (for example accounting or legal work)"],
+  advantages:["Almost no startup cost","Fast to a first paying client if you have the skill","Clients often become repeat or referral business"],
+  competitors:[{name:"Other freelancers and agencies",threat:"High",weakness:"Many to choose from, but quality and reliability vary"},{name:"Freelance platforms",threat:"Medium",weakness:"Lots of work, but low prices and fierce competition"},{name:"In-house hires and software",threat:"Medium",weakness:"Cheaper for some clients, but not tailored"}],
+  fail:"Freelancers often fail by not finding steady clients or by charging too little.",
+  speed:"Often 2 to 6 weeks to a first client if you reach out directly with samples. This is an estimate.",
+  plan:["Days 1 to 7, research. Do: find 10 businesses that need this work, and look at what 3 competitors charge and how they get clients. Why: it shows your market and your price range. Time: about 6 hours. Cost: $0. Good sign: competitors who stay busy.","Days 8 to 14, costs and pricing. Do: build 2 or 3 samples, set a rate or a package price, and write a one-page offer. Why: clients buy proof, not promises. Time: about 8 hours. Cost: $0 to $50.","Days 15 to 21, test an offer. Do: message 20 prospects directly with a specific offer, and offer a first project at a discount. Why: direct outreach is the fastest way to find out. Time: 6 to 10 hours. Cost: $0.","Days 22 to 30, review and decide. Do: count messages sent, replies, and paid projects, and decide whether to keep going, change the offer, or change the audience. Why: it tells you where the work is stuck. Time: about 2 hours. Cost: $0."]},
+ marketplace: {label:"Marketplace or platform", def:"You connect buyers and sellers and take a cut, the way Airbnb does.",
+  capMin:5000, capText:"$5,000 to $50,000+ (rough estimate)", capNote:"Building the site or app, marketing to both sides, and payments and support.", capShort:"A marketplace needs both buyers and sellers, and that usually takes money for building and marketing. A manual version, with you matching people by hand, is the realistic way to start with little capital.", hrsNeed:30, hoursText:"30+ hrs/week", exp:"Critical", expNote:"You need to attract two groups at once.", base:44, risk:68, diff:66,
+  money:"You take a fee or commission on each transaction between buyers and sellers.",
+  buyers:"Two groups: people who want to buy, and people who want to sell and need customers.",
+  mustBeTrue:["Sellers already struggle to find buyers, or buyers struggle to find sellers","You can get your first 10 on each side without paid ads","People will keep using it without going around you"],
+  risks:["The two-sided problem: buyers want sellers and sellers want buyers","People can skip the platform and deal directly","Trust, payments, and disputes take work"],
+  advantages:["Fees grow with volume without growing your costs much","A good marketplace is hard to copy","Data and reviews can become a lasting advantage"],
+  competitors:[{name:"Large platforms",threat:"High",weakness:"Broad and crowded, and they may not serve one niche well"},{name:"Facebook groups and word of mouth",threat:"High",weakness:"Free and trusted, but messy and hard to search"},{name:"Other niche platforms",threat:"Medium",weakness:"Smaller and often unproven"}],
+  fail:"Marketplaces often fail because they cannot attract enough buyers and sellers at the same time.",
+  speed:"A manual version can make a first match in weeks. A built platform takes months. This is an estimate.",
+  plan:["Days 1 to 7, research. Do: talk to 5 likely sellers and 5 likely buyers about how they find each other today and what goes wrong. Why: a marketplace only works if both sides have a real problem. Time: about 8 hours. Cost: $0. Good sign: both sides already pay or waste time on the problem.","Days 8 to 14, costs and pricing. Do: decide your fee, how payments would work, and what you would have to build, then price a manual version. Why: it shows if the fee can cover your costs. Time: about 6 hours. Cost: $0.","Days 15 to 21, test an offer. Do: match 3 buyers with 3 sellers by hand using a form and messages, and charge a small fee if you can. Why: a manual match proves the need without building anything. Time: 8 to 12 hours. Cost: $0 to $50.","Days 22 to 30, review and decide. Do: count matches, fees earned, and what went wrong, and decide whether to build, narrow the niche, or stop. Why: building too early is the common mistake. Time: about 2 hours. Cost: $0."]},
+ franchise: {label:"Franchise", def:"You pay for the right to run a known brand with its rules and fees.",
+  capMin:30000, capText:"Often $30,000+ (rough estimate)", capNote:"Franchise fee, build-out or equipment, working capital, and ongoing royalties. Costs vary widely by brand.", capShort:"Franchises usually need a large upfront payment plus ongoing royalties. Lenders often want you to bring some of your own money. Ask the franchisor for its Franchise Disclosure Document and talk to a lender before you commit.", hrsNeed:40, hoursText:"40+ hrs/week", exp:"Helpful", expNote:"The franchisor provides training, but you run the business day to day.", base:52, risk:54, diff:52,
+  money:"You earn the profit your location makes after royalties, rent, staff, and loan payments.",
+  buyers:"Local customers who already recognize the brand.",
+  mustBeTrue:["Current franchise owners say they earn a good living, not just the brand's marketing","The profit still works after royalties and fees","You can afford the upfront cost and several months of running costs"],
+  risks:["Royalties and fees are due even in slow months","You have to follow the franchisor's rules","Past results do not guarantee your location will succeed"],
+  advantages:["A known brand and a tested system","Training and support from the franchisor","Easier to get financing than for an unproven idea"],
+  competitors:[{name:"Other franchises in the same category",threat:"High",weakness:"Similar brands and systems competing for the same customers"},{name:"Independent local businesses",threat:"Medium",weakness:"No brand, but flexible and often loved locally"},{name:"Other locations of the same brand",threat:"Medium",weakness:"Territory rules can limit or crowd your area"}],
+  fail:"Franchisees often struggle when royalties, rent, and staff costs leave little profit, or when they skip talking to current owners.",
+  speed:"Often 3 to 12 months from research to opening. This is an estimate.",
+  plan:["Days 1 to 7, research. Do: list 3 franchises that fit, ask each for its Franchise Disclosure Document, and read the fees, costs, and any lawsuits. Why: the document shows the real numbers. Time: about 8 hours. Cost: $0.","Days 8 to 14, costs and pricing. Do: add up the fee, build-out, working capital, and royalties for each, and ask a lender what you could borrow. Why: it shows if you can afford it. Time: about 6 hours. Cost: $0.","Days 15 to 21, test the deal. Do: call at least 5 current owners of each franchise, including ones the franchisor did not suggest, and ask what they earn and what they wish they had known. Why: owners tell you what the brochure does not. Time: 8 to 12 hours. Cost: $0.","Days 22 to 30, review and decide. Do: compare the options, work out profit after royalties and loan payments, and decide whether to continue. Why: this is a large, long commitment. Time: about 4 hours. Cost: $0. Consider having a lawyer review the agreement before you sign."]},
+ practice: {label:"Licensed professional practice", def:"You offer a service that legally requires a license or credential, like therapy, legal help, or financial advice.",
+  reg:"This kind of work usually requires a license or credential, and in some fields you cannot legally advertise or practice without one. Check your state's board and rules before you spend money or take a client.",
+  capMin:1000, capText:"$1,000 to $15,000+ (rough estimate)", capNote:"Licensing fees, insurance, software, and space. The credential itself can cost far more in time and tuition.", capShort:"", hrsNeed:15, hoursText:"15 to 30 hrs/week", exp:"Critical", expNote:"You need the credential first, and clients hire on trust and results.", base:50, risk:54, diff:56,
+  money:"You charge per session, per hour, or per case, often through a private practice or by contracting with a clinic or firm.",
+  buyers:"Individuals, families, or businesses who need this service, often found through referrals, directories, or insurance panels.",
+  mustBeTrue:["You hold, or are on a clear path to, the license this work requires","Your fees cover insurance, space, and the time you spend on notes and admin","You can fill your schedule through referrals or a steady channel"],
+  risks:["Practicing without the right license can lead to fines or being barred from the field","Liability and insurance costs are higher than in most businesses","Filling a caseload takes time and relationships"],
+  advantages:["Clients pay well for trusted, credentialed help","Referrals can keep a practice full","Your credential is a hard-to-copy advantage"],
+  competitors:[{name:"Established practices and clinics",threat:"High",weakness:"Often have waitlists, which leaves room for people who can see clients sooner"},{name:"Online platforms and directories",threat:"Medium",weakness:"Convenient, but they take a cut and treat providers as interchangeable"},{name:"Other new practitioners",threat:"Medium",weakness:"Compete for the same referrals and local clients"}],
+  fail:"New practices often struggle to fill a schedule, or run into licensing and insurance problems that were not planned for.",
+  speed:"Depends on the license. After you are licensed, a first client can come within weeks through referrals. This is an estimate.",
+  plan:["Days 1 to 7, research. Do: find your state's licensing board, read exactly what is required to practice and to advertise, and talk to 3 people already in the field about how they got their first clients. Why: the rules decide whether and how you can start. Time: about 6 hours. Cost: $0.","Days 8 to 14, costs and pricing. Do: list licensing fees, insurance, software, and space, and look up what 3 local practitioners charge. Set a fee that covers your costs and time. Why: it shows if the practice can pay for itself. Time: about 5 hours. Cost: $0.","Days 15 to 21, test the demand. Do: talk to 5 referral sources, like doctors, schools, or other practitioners, and ask what they cannot currently refer. Why: referrals fill most new practices. Time: 6 to 10 hours. Cost: $0. Do not take clients until you are properly licensed.","Days 22 to 30, review and decide. Do: compare the cost and time to get licensed with the demand you found, and decide whether to proceed, wait, or contract with an existing practice first. Why: licensing is the largest cost. Time: about 3 hours. Cost: $0."]},
+ creative: {label:"Creative or entertainment", def:"You sell a creative skill, like photography, video, music, or events.",
+  capMin:1000, capText:"$1,000 to $10,000 (rough estimate)", capNote:"Equipment, software, insurance, and a portfolio.", capShort:"Equipment, software, and insurance can cost a few thousand dollars. You can start with borrowed or entry-level gear and build up as you earn.", hrsNeed:10, hoursText:"10 to 25 hrs/week", exp:"Critical", expNote:"Clients hire based on your portfolio and taste.", base:54, risk:50, diff:50,
+  money:"You charge per project, per event, or per hour.",
+  buyers:"Individuals, small businesses, and event hosts who want a skilled creative and see your work as proof.",
+  mustBeTrue:["Your portfolio is strong enough that strangers would pay for it","You can find clients through referrals or a steady channel","Your price covers equipment, travel, and editing time"],
+  risks:["Income is unsteady and often seasonal","Many people offer similar services at low prices","Editing and admin take more hours than the shoot itself"],
+  advantages:["Your work is its own marketing","Referrals can build a steady client base","Low overhead once you have the equipment"],
+  competitors:[{name:"Established professionals",threat:"High",weakness:"Strong reputations and referrals, but higher prices"},{name:"Hobbyists and students",threat:"Medium",weakness:"Cheap, but inconsistent and often unreliable"},{name:"Apps and templates",threat:"Medium",weakness:"Fast and cheap, but impersonal"}],
+  fail:"Creative businesses often fail when pricing ignores editing and admin time, or when no steady client channel forms.",
+  speed:"Often 2 to 6 weeks to a first paid job if you offer discounted work to people you know. This is an estimate.",
+  plan:["Days 1 to 7, research. Do: look at 5 local competitors' portfolios and prices, and talk to 5 likely clients about what they need and what they paid before. Why: it shows your market and your price range. Time: about 6 hours. Cost: $0. Good sign: competitors who stay booked.","Days 8 to 14, costs and pricing. Do: list equipment, software, insurance, and editing time, and set a package price with a profit per hour. Why: creatives often underprice. Time: about 5 hours. Cost: $0 to $100.","Days 15 to 21, test an offer. Do: offer 2 or 3 discounted sessions to people you know in exchange for permission to use the work and a review. Why: real clients and a portfolio build trust. Time: 8 to 12 hours. Cost: $0 to $150.","Days 22 to 30, review and decide. Do: count bookings, referrals, and profit per hour, and decide whether to keep going, change your packages, or find another audience. Why: it shows whether it can be a business. Time: about 2 hours. Cost: $0."]}
+};
+
+var TYPE_ORDER = [
+ ["franchise", /\bfranchis(e|es|ing|ee)\b/i],
+ ["buy", /\b(buy|buying|bought|purchase|purchasing|acquire|acquiring|acquisition|take over|taking over|takeover)\b[^.]{0,60}\b(business|bakery|restaurant|shop|store|cafe|caf\u00e9|laundromat|gym|salon|company|bar|diner|motel|hotel|car wash|route)\b/i],
+ ["buy", /\bexisting\b[^.]{0,30}\b(business|bakery|restaurant|shop|store|cafe|laundromat|gym|salon|company)\b/i],
+ ["marketplace", /\b(marketplace|two-sided|connects? (buyers|sellers|customers|people|clients)|platforms? (that )?(connect|match)|matching (buyers|sellers|people)|like (airbnb|uber|etsy|upwork))\b/i],
+ ["software", /\b(app|apps|software|saas|chrome extension|plugin|api|web ?app|ai tool|ai agent|automation tool|dashboard|chatbot)\b/i],
+ ["software", /\bAI\b/],
+ ["practice", /\b(therap\w*|counsel\w*|psycholog\w*|attorney|lawyer|legal advice|immigration|financial advice|investment advice|financial planner|doctor|nurse|physician|pharmac\w*|dentist|dental practice|medical practice|clinic|tax prep\w*|cpa)\b/i],
+ ["food", /\b(bakery|bakeries|baked|cupcakes?|cakes?|bread|restaurant|cafe|caf\u00e9|coffee|food truck|catering|caterer|meal prep|sauce|snack|juice|smoothie|brewery|pizza|diner|ice cream|candy|chocolate|tamales?|bbq|barbecue)\b/i],
+ ["storefront", /\b(shop|store|boutique|salon|barbershop|barber shop|gym|studio|retail|showroom|spa|storefront|brick and mortar|brick-and-mortar)\b/i],
+ ["onlinestore", /\b(dropship\w*|print[- ]on[- ]demand|etsy|shopify|amazon fba|fba|online store|e-?commerce|ebay|resell\w*|flipping)\b/i],
+ ["digital", /\b(course|courses|newsletter|podcast|youtube|blog|blogging|ebook|e-book|templates?|membership|substack|tiktok|influencer|content creator|online community|digital products?)\b/i],
+ ["creative", /\b(photograph\w*|videograph\w*|video production|filmmak\w*|film|dj|band|music|musician|wedding|event planning|events|animation|illustrat\w*|artist|portrait)\b/i],
+ ["freelance", /\b(freelanc\w*|consult\w*|agency|bookkeep\w*|virtual assistant|copywrit\w*|web design\w*|seo|social media manag\w*|remote|coach\w*|accounting|recruit\w*|writing|editing|transcription)\b/i],
+ ["service", /\b(clean\w*|lawn|mow\w*|landscap\w*|detail\w*|handyman|repair\w*|plumb\w*|electric\w*|paint\w*|pressure wash\w*|moving|junk|hauling|delivery|dog walk\w*|pet sit\w*|groom\w*|babysit\w*|nanny|tutor\w*|lessons?|mobile|hvac|roof\w*|car wash|snow|vending|window|gutter|carpet|home|house|install\w*)\b/i]
+];
+
+var PROHIBITED_RE = /counterfeit|knock-?offs? of (designer|brand)|fake (id|ids|passport|passports|diploma|diplomas|degree|degrees|reviews)|forged|\bstolen\b|pyramid scheme|ponzi|money launder|sell(ing)? (illegal )?(drugs|cocaine|heroin|meth|fentanyl)|\b(cocaine|heroin|fentanyl|methamphetamine)\b|hack(ing)? (into|accounts|someone)|pirated|bootleg|human trafficking|scam(ming)? (people|customers|seniors|victims)/i;
+var REGULATED_RE = /\b(therap\w*|counsel\w*|psycholog\w*|attorney|lawyer|legal advice|immigration|financial advice|investment advice|medical|doctor|nurse|pharmac\w*|child ?care|daycare|alcohol|liquor|cannabis|marijuana|firearms?|real estate agent|insurance|tax prep\w*|cpa|dental|massage|cosmetolog\w*|tattoo|home health|taxi|ride ?share|drone)\b/i;
+
+function looksLikeGibberish(t) {
+  var compact = t.replace(/\s/g, '');
+  var letters = (t.match(/[a-z]/gi) || []).length;
+  if (!compact.length || letters / compact.length < 0.6) return true;
+  var words = (t.toLowerCase().match(/[a-z']+/g) || []);
+  if (words.length < 3) return true;
+  if (/(asdf|qwer|zxcv|sdfg|dfgh|hjkl|uiop|ghjk)/i.test(t)) return true;
+  if (/(.)\1{4,}/.test(t)) return true;
+  var bad = 0, long = 0;
+  words.forEach(function (w) {
+    if (w.length >= 5) { long++; var v = (w.match(/[aeiouy]/g) || []).length; if (v / w.length < 0.2) bad++; }
+  });
+  if (long > 0 && bad / long >= 0.4) return true;
+  return false;
+}
+
+function classifyIdea(text) {
+  var t = String(text || '').trim();
+  if (PROHIBITED_RE.test(t)) {
+    return {kind: 'blocked', reason: 'prohibited', title: "We can't score this one",
+      msg: "This looks like something that is illegal or prohibited, so we can't score it or give a plan for it. If you meant a legal version, describe that instead."};
+  }
+  if (looksLikeGibberish(t)) {
+    return {kind: 'blocked', reason: 'gibberish', title: "That doesn't look like a business idea yet",
+      msg: "Tell us who would pay you and for what. For example: A mobile dog grooming van for busy owners, $60 per visit."};
+  }
+  for (var i = 0; i < TYPE_ORDER.length; i++) {
+    if (TYPE_ORDER[i][1].test(t)) return {kind: 'ok', type: TYPE_ORDER[i][0], regulated: REGULATED_RE.test(t)};
+  }
+  return {kind: 'blocked', reason: 'unclear', title: "We couldn't tell what kind of business this is",
+    msg: "Add who your customer is and how you make money. For example: A mobile dog grooming van for busy owners, $60 per visit."};
+}
+
+function showBlockedIdea(c) {
+  var el = document.getElementById('idea-result-content'); if (!el) return;
+  el.innerHTML =
+    '<button class="btn btn-outline" style="font-size:12px;padding:7px 14px;margin-bottom:18px;" onclick="goStep(\'idea-screen\')">&#8592; Edit my idea</button>' +
+    '<div class="report-section" style="margin-bottom:12px;"><div class="rs-header">No score for this idea</div><div class="rs-body">' +
+    '<div style="font-size:16px;font-weight:700;margin-bottom:8px;">' + c.title + '</div>' +
+    '<div style="font-size:13px;color:var(--ink2);line-height:1.7;">' + c.msg + '</div></div></div>';
+  showScreen('idea-result');
+}
+
 function localFallback(text) {
+  var c = classifyIdea(text);
+  var T = BTYPES[c.type] || BTYPES.service;
+  var age = S.age || 26;
+  var capRaw = parseInt(S.cap || '0');
+  var hrs = parseInt(S.hrs || '20');
+  var capLabel = capRaw >= 10001 ? '$10,000+' : '$' + capRaw.toLocaleString();
+  var sc = T.base, goSigs = [], stopSigs = [];
+
+  if (capRaw >= 10001 && T.capMin > 10001) {
+    sc -= 4;
+    stopSigs.push('You picked "$10,000+", which may or may not be enough. ' + T.capShort);
+  } else if (capRaw < T.capMin) {
+    var gap = T.capMin - capRaw;
+    var pen = gap <= 500 ? 6 : (gap <= 2000 ? 10 : (gap <= 10000 ? 16 : 22));
+    sc -= pen;
+    stopSigs.push(T.capShort);
+  } else if (T.capMin > 0) {
+    sc += 4;
+    goSigs.push('Your starting capital of ' + capLabel + ' covers the low end of what this type of business usually needs');
+  } else if (capRaw === 0) {
+    goSigs.push('This type of business can start with little or no money. Your time is the main cost');
+  }
+
+  if (hrs < T.hrsNeed * 0.6) {
+    sc -= 8;
+    stopSigs.push('This type of business usually needs about ' + T.hrsNeed + ' hours a week to get going. ' + hrs + ' hours a week will make progress slow');
+  } else if (hrs >= T.hrsNeed) {
+    sc += 4;
+    goSigs.push(hrs + ' hours a week is enough to make real progress on this type of business');
+  }
+
+  if (c.regulated || T.reg) {
+    stopSigs.push((T.reg) ? T.reg : 'Businesses like this usually need a license, registration, or insurance. Check your state and local rules before you spend money');
+  }
+  stopSigs.push('Market demand is not verified here. Find 3 people who will pay before you spend anything');
+
+  sc = Math.max(25, Math.min(78, sc));
+  var verdict = sc >= 65 ? 'GO' : sc >= 50 ? 'MAYBE' : 'NO GO';
+
+  var ageInsightMap = {
+    young: 'At ' + age + ', your biggest advantages are time and risk tolerance. Use them before responsibilities compound.',
+    mid: 'At ' + age + ', you have the credibility and pattern recognition to move faster than a first-time founder. That is worth more than capital.',
+    late: 'At ' + age + ', your network and domain knowledge are real assets. Founders who win at your stage stop waiting for the perfect moment.'
+  };
+  var ageKey = age <= 28 ? 'young' : age <= 45 ? 'mid' : 'late';
+
+  var words = String(text).trim().split(/\s+/);
+  var title = words.length > 8 ? words.slice(0, 8).join(' ') + '...' : words.join(' ');
+  var hrsDiff = hrs < T.hrsNeed * 0.6 ? 8 : 0;
+
+  var reason = verdict === 'GO'
+    ? 'Your profile is a reasonable fit for this type of business. The fundamentals are there, and execution is the variable.'
+    : verdict === 'MAYBE'
+    ? 'Your profile has real strengths here, but there are gaps that will decide whether this works. Address the stop signals before committing significant time or money.'
+    : 'The cost and time this type of business needs do not match your capital and hours right now. That does not mean never. It means not yet, or not this version.';
+
+  return {
+    title: title,
+    oneLiner: 'Matched to: ' + T.label + '. ' + T.def,
+    verdict: verdict, verdictScore: sc,
+    verdictReason: reason,
+    riskScore: Math.min(90, T.risk + (capRaw < T.capMin ? 8 : 0)),
+    difficultyScore: Math.min(90, T.diff + hrsDiff),
+    confidenceScore: 45,
+    goSignals: goSigs.length ? goSigs : ['Nothing in your profile clearly stands out for this type of business yet'],
+    stopSignals: stopSigs,
+    whatNeedsToBeTrueForGO: T.mustBeTrue,
+    requirements: {capital: T.capText, capitalNote: T.capNote, hoursPerWeek: T.hoursText, hoursNote: 'To get from idea to first paying customer', experienceLevel: T.exp, experienceNote: T.expNote},
+    market: 'Not verified', marketNote: 'No live market data was used in this report', marketGrowth: 'Not verified', marketTrend: 'Not verified',
+    competitorLabel: 'Kinds of competitors to expect (not verified)',
+    competitors: T.competitors,
+    buyers: T.buyers, moneyModel: T.money,
+    realFailureReason: T.fail, speedInsight: T.speed,
+    risks: T.risks, advantages: T.advantages,
+    firstSteps: T.plan,
+    ageInsight: ageInsightMap[ageKey],
+    whatGenericToolsMiss: 'We matched your idea to the business type "' + T.label + '" and scored it against your age, capital, and hours. We did not use live market data, so market size, demand, and competitors are not verified. Treat this as a starting estimate, and if the type looks wrong, add more detail to your idea and try again.',
+    isNew: false
+  };
+}
+
+function localFallbackOld(text) {
   var isTech = /app|software|saas|platform|ai|ml|tech/i.test(text);
   var isService = /clean|lawn|groom|tutor|coach|consult|repair|handyman|delivery|haul/i.test(text);
 
@@ -3437,19 +3727,20 @@ function showIdeaReport(r) {
       signals+nbtHtml+
     '</div>'+
     '<div class="tab-panel" id="idea-tab-1" style="padding:16px;">'+
-      '<div class="report-section" style="margin-bottom:8px;"><div class="rs-header">Scores</div><div class="rs-body">'+
+      (r.scores?'<div class="report-section" style="margin-bottom:8px;"><div class="rs-header">Scores</div><div class="rs-body">'+
       scoreBarHtml('Market demand',scores.marketDemand||70,'var(--accent)')+
       scoreBarHtml('Originality',scores.ideaOriginality||60,'#7C3AED')+
       scoreBarHtml('Low competition',100-(scores.competition||50),'var(--go)')+
       scoreBarHtml('Execution ease',100-(scores.executionDifficulty||50),'var(--maybe)')+
-      '</div></div>'+
-      '<div class="report-section" style="margin-bottom:8px;"><div class="rs-header">Real competitors</div><div class="rs-body"><div class="comp-rows">'+compRows+'</div>'+
+      '</div></div>':'')+
+      ((r.buyers||r.moneyModel)?'<div class="report-section" style="margin-bottom:8px;"><div class="rs-header">Who would buy this, and how it makes money</div><div class="rs-body">'+(r.buyers?'<div style="font-size:13px;color:var(--ink2);line-height:1.7;margin-bottom:10px;"><strong>Who buys.</strong> '+r.buyers+'</div>':'')+(r.moneyModel?'<div style="font-size:13px;color:var(--ink2);line-height:1.7;"><strong>How it makes money.</strong> '+r.moneyModel+'</div>':'')+'</div></div>':'')+
+      '<div class="report-section" style="margin-bottom:8px;"><div class="rs-header">'+(r.competitorLabel||'Real competitors')+'</div><div class="rs-body"><div class="comp-rows">'+compRows+'</div>'+
       (r.yourEdge?'<div class="edge-block" style="margin-top:10px;"><strong>Your edge:</strong> '+r.yourEdge+'</div>':'')+
       '</div></div>'+
       (r.realFailureReason?'<div class="report-section" style="margin-bottom:8px;"><div class="rs-header">Why businesses like this fail</div><div class="rs-body"><div class="failure-block">'+r.realFailureReason+'</div></div></div>':'')+
       (r.speedInsight?'<div class="report-section" style="margin-bottom:8px;"><div class="rs-header">Speed to revenue</div><div class="rs-body"><div style="font-size:13px;color:var(--ink2);line-height:1.7;">'+r.speedInsight+'</div></div></div>':'')+
       (r.businessLaw?'<div class="report-section" style="margin-bottom:8px;"><div class="rs-header">Business principle</div><div class="rs-body"><div class="business-law"><div class="business-law-eyebrow">Essential rule</div><div class="business-law-title">'+r.businessLaw.rule+'</div><div class="business-law-text">'+r.businessLaw.insight+'</div></div></div></div>':'')+
-      (r.whatGenericToolsMiss?'<div class="report-section"><div class="rs-header">What generic tools miss</div><div class="rs-body"><div style="font-size:13px;color:var(--ink2);line-height:1.7;background:var(--accent-light);border-left:3px solid var(--accent);padding:12px 14px;border-radius:0 var(--r) var(--r) 0;">'+r.whatGenericToolsMiss+'</div></div></div>':'')+
+      (r.whatGenericToolsMiss?'<div class="report-section"><div class="rs-header">About this report</div><div class="rs-body"><div style="font-size:13px;color:var(--ink2);line-height:1.7;background:var(--accent-light);border-left:3px solid var(--accent);padding:12px 14px;border-radius:0 var(--r) var(--r) 0;">'+r.whatGenericToolsMiss+'</div></div></div>':'')+
     '</div>'+
     '<div class="tab-panel" id="idea-tab-2" style="padding:16px;">'+
       marketSection+
