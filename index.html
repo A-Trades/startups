@@ -2907,7 +2907,7 @@ function openReport(idx) {
     '<div class="req-row"><div class="req-cell"><div class="req-cell-label">Capital</div><div class="req-cell-val">$'+idea.minCost.toLocaleString()+'+</div><div class="req-cell-note">To get started</div></div>'+
     '<div class="req-cell"><div class="req-cell-label">Hours/week</div><div class="req-cell-val">'+timeLbl+'</div><div class="req-cell-note">Ops and growth</div></div>'+
     '<div class="req-cell"><div class="req-cell-label">Experience</div><div class="req-cell-val">'+(idea.capTier==='zero'?'Low':idea.capTier==='low'?'Low-Mid':'Mid')+'</div><div class="req-cell-note">Speeds revenue</div></div></div>'+
-    '<div style="margin-top:10px;display:flex;gap:14px;flex-wrap:wrap;"><span style="font-size:12px;color:var(--muted);">Revenue: <strong style="color:var(--ink);">'+idea.revenue+'</strong></span><span style="font-size:12px;color:var(--muted);">First $: <strong style="color:var(--ink);">'+idea.timeToRev+'</strong></span></div>'+
+    '<div style="margin-top:10px;display:flex;gap:14px;flex-wrap:wrap;"><span style="font-size:12px;color:var(--muted);">Est. revenue: <strong style="color:var(--ink);">'+idea.revenue+'</strong></span><span style="font-size:12px;color:var(--muted);">First $: <strong style="color:var(--ink);">'+idea.timeToRev+'</strong></span></div>'+
     '</div></div>'+
     '<div class="report-section"><div class="rs-header">Scores</div><div class="rs-body"><div class="r-bars">'+
     '<div class="r-bar-row"><div class="r-bar-lbl">Market demand</div><div class="r-bar-track"><div class="r-bar-fill" id="rb1" style="width:0"></div></div><div class="r-bar-num" id="rn1">—</div></div>'+
@@ -3098,7 +3098,7 @@ function showGoalResults(goalIdx) {
       '<div><div class="result-name">'+idea.title+newBadge+'</div><div class="result-market">'+idea.industry+' &middot; '+mktText(idea)+'</div></div>'+
       '<div class="result-grade-col"><div class="grade-badge '+gcls+'">'+gg+'</div><div class="v-pill '+vcls+'">'+idea.verdict+'</div></div></div>'+
       '<div class="result-body"><div class="result-score-row"><div class="result-score-num">'+idea.score+'<small> / 100</small></div></div>'+
-      '<div class="result-meta"><div class="result-meta-item">Start: <strong>'+costStr+'</strong></div><div class="result-meta-item">Revenue: <strong>'+idea.revenue+'</strong></div></div>'+
+      '<div class="result-meta"><div class="result-meta-item">Start: <strong>'+costStr+'</strong></div><div class="result-meta-item">Est. revenue: <strong>'+idea.revenue+'</strong></div></div>'+
       '</div></div>';
   }).join('');
   cards += '<div style="background:var(--bg2);border:1px dashed var(--border2);border-radius:var(--r2);padding:20px;text-align:center;margin-top:8px;">'+
@@ -3960,7 +3960,7 @@ function shareReport(idea) {
     idea.title+'\n\n'+
     'Verdict: '+v+' | Score: '+sc+'/100 | Grade: '+gr+'\n\n'+
     'Capital needed: $'+idea.minCost.toLocaleString()+'+\n'+
-    'Revenue potential: '+idea.revenue+'\n'+
+    'Estimated revenue: '+idea.revenue+'\n'+
     'Time to first $: '+idea.timeToRev+'\n\n'+
     'Get your personalized report: ifounderit.com';
   if(navigator.share){
@@ -4080,10 +4080,10 @@ function showComparison() {
     row('Grade', grA.g, grB.g, false)+
     row('Verdict', vA.v, vB.v, false)+
     row('Capital needed', '$'+a.minCost.toLocaleString()+'+', '$'+b.minCost.toLocaleString()+'+', false)+
-    row('Revenue potential', a.revenue, b.revenue, true)+
+    row('Est. revenue potential', a.revenue, b.revenue, true)+
     row('Time to first $', a.timeToRev, b.timeToRev, false)+
-    row('Market demand', a.demand+'%', b.demand+'%', true)+
-    row('Success rate', a.success+'%', b.success+'%', true)+
+    row('Demand score (est.)', a.demand+'%', b.demand+'%', true)+
+    row('Success score (est.)', a.success+'%', b.success+'%', true)+
     '</tbody></table></div>'+
     '<div style="margin-top:16px;padding:14px 16px;background:var(--accent-light);border-radius:var(--r2);font-size:13px;color:var(--ink2);">'+
     '<strong>Bottom line:</strong> '+
@@ -4252,8 +4252,28 @@ var INDUSTRY_TRENDS = {
   'Pet Care & Grooming': {trend:'up',change:'+11%',why:'Pet ownership hit all-time high during pandemic and held',hot:'Premium mobile grooming commands 40% more than shop-based'},
 };
 
+var TREND_NOTES = {
+  'Cleaning Services': {trend:'stable',label:'Steady',why:'Short-term rentals and busy households keep demand for cleaning steady',hot:'Cleaning for short-term rental hosts is a niche worth testing'},
+  'Lawn & Landscaping': {trend:'stable',label:'Steady',why:'Homeowners with yards keep paying for upkeep, and demand follows the seasons',hot:'Eco-friendly and low-water landscaping is a niche worth testing'},
+  'SaaS & Software': {trend:'up',label:'Growing',why:'More small businesses use software for everyday work',hot:'Software for one specific industry can be easier to sell than a general tool'},
+  'AI & Machine Learning': {trend:'up',label:'Growing',why:'Interest in AI tools has risen sharply since 2023',hot:'Helping small businesses use AI for one specific task is a niche worth testing'},
+  'Fintech & Bookkeeping': {trend:'stable',label:'Steady',why:'New small businesses and freelancers need help with books and taxes',hot:'Bookkeeping for freelancers and solo owners is a niche worth testing'},
+  'Fitness & Personal Training': {trend:'stable',label:'Steady',why:'Many people work out at home or online, and coaching can be done remotely',hot:'Coaching for one specific group, like new parents or people over 50, can stand out'},
+  'Mental Health & Therapy': {trend:'up',label:'Growing',why:'More people are seeking mental health support, and telehealth is common',hot:'Non-clinical coaching for a specific community is a niche, with clear limits on what you can claim'},
+  'E-commerce': {trend:'stable',label:'Steady',why:'Online shopping is established, so growth is slower than during the pandemic',hot:'Niche stores with a loyal community tend to do better than general ones'},
+  'Content Creation & Media': {trend:'up',label:'Growing',why:'Short video and creator platforms are a large part of how people find businesses',hot:'Content made for businesses is a niche worth testing'},
+  'Senior Care & Companionship': {trend:'up',label:'Growing',why:'The number of older adults in the US is growing',hot:'Technology help for older adults at home is a niche worth testing'},
+  'Cybersecurity': {trend:'up',label:'Growing',why:'More businesses use cloud tools and remote work, which gives them more to protect',hot:'Small businesses often lack security help, so a focused service can stand out'},
+  'Environmental & Sustainability': {trend:'stable',label:'Steady',why:'Some businesses and customers care about sustainability, though demand varies',hot:'Simple waste or energy reviews for small businesses are a niche worth testing'},
+  'Home Repair & Handyman': {trend:'stable',label:'Steady',why:'Homeowners keep repairing and updating their homes',hot:'Smart home setup is a niche worth testing'},
+  'Education & Tutoring': {trend:'stable',label:'Steady',why:'Families and professionals keep paying for help learning',hot:'Teaching professionals to use AI tools is a niche worth testing'},
+  'Pet Care & Grooming': {trend:'stable',label:'Steady',why:'Pet owners spend on convenience and care',hot:'Mobile services appeal to owners who want convenience'}
+};
+
 function getIndustryTrend(ind) {
-  return INDUSTRY_TRENDS[ind] || {trend:'stable',change:'5%+',why:'Consistent demand across most markets',hot:'Niche positioning in any market creates pricing power'};
+  var n = TREND_NOTES[ind];
+  if (n) return {trend:n.trend, change:n.label, why:n.why, hot:n.hot};
+  return {trend:'stable', change:'Steady', why:'Consistent demand across most markets', hot:'A clear niche in any market can help you stand out'};
 }
 
 function buildTrendSection(ind) {
@@ -4263,13 +4283,13 @@ function buildTrendSection(ind) {
   return '<div class="report-section"><div class="rs-header">What\'s changed in '+ind+'</div><div class="rs-body">'+
     '<div style="display:flex;align-items:center;gap:10px;margin-bottom:12px;">'+
     '<span style="font-size:28px;color:'+color+';">'+arrow+'</span>'+
-    '<div><div style="font-size:18px;font-weight:800;color:'+color+';">'+t.change+' growth</div>'+
-    '<div style="font-size:11px;color:var(--muted);">Annual market growth rate</div></div>'+
+    '<div><div style="font-size:18px;font-weight:800;color:'+color+';">'+t.change+'</div>'+
+    '<div style="font-size:11px;color:var(--muted);">General direction, an estimate and not a measured rate</div></div>'+
     '</div>'+
     '<div style="font-size:12px;color:var(--ink2);line-height:1.7;margin-bottom:10px;padding:10px 12px;background:var(--bg2);border-radius:var(--r);">'+
     '<strong>Why now:</strong> '+t.why+'</div>'+
     '<div style="font-size:12px;padding:10px 12px;background:var(--go-bg);border-left:3px solid var(--go);border-radius:0 var(--r) var(--r) 0;color:var(--ink2);">'+
-    '<strong style="color:var(--go);">Hot right now:</strong> '+t.hot+'</div>'+
+    '<strong style="color:var(--go);">Worth a look:</strong> '+t.hot+'</div>'+
     '</div></div>';
 }
 
@@ -4340,8 +4360,8 @@ function showIndComparison() {
     row('Top idea grade', grA.g, grB.g, false)+
     row('Top idea verdict', vA.v, vB.v, false)+
     row('Min capital needed', '$'+a.best.minCost.toLocaleString()+'+', '$'+b.best.minCost.toLocaleString()+'+', false)+
-    row('Revenue potential', a.best.revenue, b.best.revenue, true)+
-    row('Market growth', a.trend.change, b.trend.change, true)+
+    row('Est. revenue potential', a.best.revenue, b.best.revenue, true)+
+    '<tr style="border-bottom:1px solid var(--border);"><td style="padding:10px 12px;font-size:12px;color:var(--muted);font-weight:500;">Demand direction (est.)</td><td style="padding:10px 12px;text-align:center;font-size:13px;font-weight:700;color:var(--ink);">'+a.trend.change+'</td><td style="padding:10px 12px;text-align:center;font-size:13px;font-weight:700;color:var(--ink);">'+b.trend.change+'</td></tr>'+
     '</tbody></table></div>'+
     '<div style="margin-top:14px;padding:14px 16px;background:var(--accent-light);border-radius:var(--r2);">'+
     '<strong>Verdict:</strong> Based on your profile, <strong>'+winner.ind+'</strong> is the stronger fit — '+
@@ -4414,7 +4434,7 @@ function showGQuizResult() {
       '<div style="font-size:11px;color:var(--muted);">Tap for full report &rarr;</div></div>'+
       '<div class="req-row" style="margin-bottom:0;">'+
       '<div class="req-cell"><div class="req-cell-label">Capital</div><div class="req-cell-val">$'+best.minCost.toLocaleString()+'+</div></div>'+
-      '<div class="req-cell"><div class="req-cell-label">Revenue</div><div class="req-cell-val">'+best.revenue+'</div></div>'+
+      '<div class="req-cell"><div class="req-cell-label">Est. revenue</div><div class="req-cell-val">'+best.revenue+'</div></div>'+
       '<div class="req-cell"><div class="req-cell-label">First $</div><div class="req-cell-val">'+best.timeToRev+'</div></div>'+
       '</div></div></div>';
   }).join('');
