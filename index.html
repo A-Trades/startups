@@ -3446,7 +3446,79 @@ function showBlockedIdea(c) {
   showScreen('idea-result');
 }
 
+var FIND_TYPE = {
+  service: "Start with neighbors and people you know, then local Facebook groups and Nextdoor. Ask each happy customer for one referral.",
+  storefront: "Your first customers are people who live or pass nearby. Test with a pop-up or market stall, local social groups, and word of mouth before you sign a lease.",
+  food: "Start with friends, neighbors, and a local market stall or pre-orders. Ask every buyer what they would pay and whether they would order again.",
+  buy: "The existing customers are the asset. Before you buy, talk to some of them (with the owner's permission) and look at reviews and repeat business.",
+  onlinestore: "Find the communities where your niche already gathers, like subreddits, Facebook groups, and creators. Sell to a few people there before spending on ads.",
+  software: "Talk to 10 people in one target group before you build. Find them in industry forums, LinkedIn, and communities where they already complain about the problem.",
+  digital: "Start with the people who already follow you or a community you belong to. Pre-sell to them and ask what they would pay.",
+  freelance: "Message small businesses directly with a specific offer and a sample. Referrals from past clients and local business groups are the next channel.",
+  marketplace: "You need both sides. Recruit the harder side first by hand, then bring in the other side. Facebook groups and local communities are the usual starting points.",
+  franchise: "Customers come from the brand and your local marketing. Before you commit, talk to current owners about how their locations get customers.",
+  practice: "Referrals from other professionals, directories, and word of mouth. Do not take clients until you are properly licensed.",
+  creative: "Offer discounted work to people you know in exchange for a review and permission to use the work. Then try local business groups and referrals."
+};
+
+var AIX_TYPE = {
+  service: [2, "Quotes, scheduling, and route planning.", "The work itself is hands-on."],
+  storefront: [3, "Inventory, scheduling, and marketing.", "Serving customers in person."],
+  food: [2, "Menu planning, ordering, and marketing.", "Cooking and serving."],
+  buy: [3, "Reading financial statements and drafting questions.", "Judgment, negotiation, and running the business."],
+  onlinestore: [6, "Product research, listings, and ads.", "Choosing a niche and handling suppliers."],
+  software: [8, "AI tools speed up coding and support.", "Understanding the customer's problem and earning trust."],
+  digital: [7, "Drafting, editing, and design.", "Real expertise and a voice people trust."],
+  freelance: [7, "Drafting, editing, and routine analysis.", "Client relationships and judgment."],
+  marketplace: [6, "Support, matching, and content.", "Building trust between both sides."],
+  franchise: [3, "Marketing and scheduling.", "Running the location day to day."],
+  practice: [3, "Notes and scheduling.", "Licensed judgment and the client relationship."],
+  creative: [5, "Editing, drafts, and promotion.", "Taste, being there, and creative direction."]
+};
+
+function scoreNotesFor(type, capRaw, hrs, finalScore) {
+  var T = BTYPES[type]; if (!T) return null;
+  var capLabel = capRaw >= 10001 ? '$10,000+' : '$' + capRaw.toLocaleString();
+  var notes = ['Starting point for ' + T.label + ': ' + T.base + ' out of 100, before your answers.'];
+  var total = T.base;
+  if (capRaw >= 10001 && T.capMin > 10001) {
+    total -= 4; notes.push('Capital: -4. You picked $10,000+, which may or may not cover what this type usually needs (' + T.capText + ').');
+  } else if (capRaw < T.capMin) {
+    var gap = T.capMin - capRaw;
+    var pen = gap <= 500 ? 6 : (gap <= 2000 ? 10 : (gap <= 10000 ? 16 : 22));
+    total -= pen; notes.push('Capital: -' + pen + '. This type usually needs ' + T.capText + ', and you have ' + capLabel + '.');
+  } else if (T.capMin > 0) {
+    total += 4; notes.push('Capital: +4. Your ' + capLabel + ' covers the low end of what this type usually needs.');
+  } else {
+    notes.push('Capital: no change. This type can start with little or no money.');
+  }
+  if (hrs < T.hrsNeed * 0.6) {
+    total -= 8; notes.push('Hours: -8. This type usually needs about ' + T.hrsNeed + ' hours a week, and you have ' + hrs + '.');
+  } else if (hrs >= T.hrsNeed) {
+    total += 4; notes.push('Hours: +4. ' + hrs + ' hours a week is enough for this type.');
+  } else {
+    notes.push('Hours: no change. ' + hrs + ' hours a week is workable for this type.');
+  }
+  notes.push('Final score: ' + finalScore + '. Scores are limited to between 25 and 78. A Go needs 65 or more, a Maybe is 50 to 64, and a No go is under 50.');
+  notes.push('Confidence is 45 out of 100 on purpose. This report uses your answers and the business type, not live market data.');
+  notes.push('Assumptions: costs, timelines, and competitor types are general ranges for this type of business, not quotes for your area.');
+  return {notes: notes, rawTotal: total};
+}
+
 function localFallback(text) {
+  var r = localFallbackV1(text);
+  var c = classifyIdea(text);
+  if (c.kind !== 'ok') return r;
+  var capRaw = parseInt(S.cap || '0');
+  var hrs = parseInt(S.hrs || '20');
+  var sn = scoreNotesFor(c.type, capRaw, hrs, r.verdictScore);
+  r.findThem = FIND_TYPE[c.type];
+  r.aiExposure = AIX_TYPE[c.type];
+  if (sn) r.scoreNotes = sn.notes;
+  return r;
+}
+
+function localFallbackV1(text) {
   var c = classifyIdea(text);
   var T = BTYPES[c.type] || BTYPES.service;
   var age = S.age || 26;
@@ -3744,6 +3816,9 @@ function showIdeaReport(r) {
       scoreBarHtml('Execution ease',100-(scores.executionDifficulty||50),'var(--maybe)')+
       '</div></div>':'')+
       ((r.buyers||r.moneyModel)?'<div class="report-section" style="margin-bottom:8px;"><div class="rs-header">Who would buy this, and how it makes money</div><div class="rs-body">'+(r.buyers?'<div style="font-size:13px;color:var(--ink2);line-height:1.7;margin-bottom:10px;"><strong>Who buys.</strong> '+r.buyers+'</div>':'')+(r.moneyModel?'<div style="font-size:13px;color:var(--ink2);line-height:1.7;"><strong>How it makes money.</strong> '+r.moneyModel+'</div>':'')+'</div></div>':'')+
+      (r.findThem?'<div class="report-section" style="margin-bottom:8px;"><div class="rs-header">Where to find your first customers</div><div class="rs-body"><div style="font-size:13px;color:var(--ink2);line-height:1.7;">'+r.findThem+'</div></div></div>':'')+
+      (r.aiExposure?'<div class="report-section" style="margin-bottom:8px;"><div class="rs-header">AI exposure</div><div class="rs-body"><div style="margin-bottom:10px;font-size:16px;"><strong>'+r.aiExposure[0]+'/10 ('+(r.aiExposure[0]<=3?'Low':(r.aiExposure[0]<=6?'Medium':'High'))+')</strong></div><div style="margin-bottom:10px;font-size:13px;line-height:1.7;"><strong>Where AI helps.</strong> '+r.aiExposure[1]+'</div><div style="margin-bottom:10px;font-size:13px;line-height:1.7;"><strong>What stays human.</strong> '+r.aiExposure[2]+'</div><div style="font-size:10px;color:var(--faint);margin-top:8px;">A general estimate of how much day-to-day work AI tools can already do or speed up, not a forecast. 1 means mostly hands-on work and 10 means mostly screen-based work. Tools and rules change.</div></div></div>':'')+
+      (r.scoreNotes?'<div class="report-section" style="margin-bottom:8px;"><div class="rs-header">How we scored this</div><div class="rs-body">'+r.scoreNotes.map(function(n){return '<div style="font-size:13px;color:var(--ink2);line-height:1.7;margin-bottom:6px;">'+n+'</div>';}).join('')+'</div></div>':'')+
       '<div class="report-section" style="margin-bottom:8px;"><div class="rs-header">'+(r.competitorLabel||'Real competitors')+'</div><div class="rs-body"><div class="comp-rows">'+compRows+'</div>'+
       (r.yourEdge?'<div class="edge-block" style="margin-top:10px;"><strong>Your edge:</strong> '+r.yourEdge+'</div>':'')+
       '</div></div>'+
