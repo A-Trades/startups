@@ -3393,6 +3393,13 @@ var TYPE_ORDER = [
 var PROHIBITED_RE = /counterfeit|knock-?offs? of (designer|brand)|fake (id|ids|passport|passports|diploma|diplomas|degree|degrees|reviews)|forged|\bstolen\b|pyramid scheme|ponzi|money launder|sell(ing)? (illegal )?(drugs|cocaine|heroin|meth|fentanyl)|\b(cocaine|heroin|fentanyl|methamphetamine)\b|hack(ing)? (into|accounts|someone)|pirated|bootleg|human trafficking|scam(ming)? (people|customers|seniors|victims)/i;
 var REGULATED_RE = /\b(therap\w*|counsel\w*|psycholog\w*|attorney|lawyer|legal advice|immigration|financial advice|investment advice|medical|doctor|nurse|pharmac\w*|child ?care|daycare|alcohol|liquor|cannabis|marijuana|firearms?|real estate agent|insurance|tax prep\w*|cpa|dental|massage|cosmetolog\w*|tattoo|home health|taxi|ride ?share|drone)\b/i;
 
+var TYPE_EST = {
+  service:['Local','Medium','1 to 4 weeks'], storefront:['Local','High','Months'], food:['Local','High','2 to 6 weeks'],
+  buy:['Local','Medium','3 to 9 months'], onlinestore:['Online','High','2 to 6 weeks'], software:['Online','High','Weeks to months'],
+  digital:['Online','High','Weeks to months'], freelance:['Online','High','2 to 6 weeks'], marketplace:['Online','High','Weeks to months'],
+  franchise:['Local','Medium','3 to 12 months'], practice:['Local','Medium','After licensing'], creative:['Local','High','2 to 6 weeks']
+};
+
 function looksLikeGibberish(t) {
   var compact = t.replace(/\s/g, '');
   var letters = (t.match(/[a-z]/gi) || []).length;
@@ -3505,7 +3512,7 @@ function localFallback(text) {
     stopSignals: stopSigs,
     whatNeedsToBeTrueForGO: T.mustBeTrue,
     requirements: {capital: T.capText, capitalNote: T.capNote, hoursPerWeek: T.hoursText, hoursNote: 'To get from idea to first paying customer', experienceLevel: T.exp, experienceNote: T.expNote},
-    market: 'Not verified', marketNote: 'No live market data was used in this report', marketGrowth: 'Not verified', marketTrend: 'Not verified',
+    market: (TYPE_EST[c.type]||TYPE_EST.service)[0], marketGrowth: (TYPE_EST[c.type]||TYPE_EST.service)[1], marketTrend: (TYPE_EST[c.type]||TYPE_EST.service)[2], marketLabels: ['Reach (est.)','Competition (est.)','First revenue (est.)'], marketNote: 'Estimates by business type. No live market data was used in this report',
     competitorLabel: 'Kinds of competitors to expect (not verified)',
     competitors: T.competitors,
     buyers: T.buyers, moneyModel: T.money,
@@ -3692,9 +3699,9 @@ function showIdeaReport(r) {
   var marketSection='';
   if(r.market){
     marketSection='<div class="market-stat-row" style="margin-bottom:12px;">'+
-      '<div class="market-stat"><div class="market-stat-num">'+r.market+'</div><div class="market-stat-lbl">Market size</div></div>'+
-      '<div class="market-stat"><div class="market-stat-num">'+(r.marketGrowth||'&mdash;')+'</div><div class="market-stat-lbl">Annual growth</div></div>'+
-      '<div class="market-stat"><div class="market-stat-num" style="font-size:18px;color:'+(r.marketTrend==='Growing'?'var(--go)':r.marketTrend==='Declining'?'var(--nogo)':'var(--maybe)')+';">'+(r.marketTrend||'&mdash;')+'</div><div class="market-stat-lbl">Trend</div></div>'+
+      '<div class="market-stat"><div class="market-stat-num">'+r.market+'</div><div class="market-stat-lbl">'+((r.marketLabels&&r.marketLabels[0])||'Market size')+'</div></div>'+
+      '<div class="market-stat"><div class="market-stat-num">'+(r.marketGrowth||'&mdash;')+'</div><div class="market-stat-lbl">'+((r.marketLabels&&r.marketLabels[1])||'Annual growth')+'</div></div>'+
+      '<div class="market-stat"><div class="market-stat-num" style="font-size:18px;color:'+(r.marketTrend==='Growing'?'var(--go)':r.marketTrend==='Declining'?'var(--nogo)':'var(--maybe)')+';">'+(r.marketTrend||'&mdash;')+'</div><div class="market-stat-lbl">'+((r.marketLabels&&r.marketLabels[2])||'Trend')+'</div></div>'+
       '</div>'+(r.marketNote?'<div style="font-size:11px;color:var(--faint);margin-bottom:16px;">Source: '+r.marketNote+'</div>':'');
   }
 
