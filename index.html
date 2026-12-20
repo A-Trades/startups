@@ -1020,7 +1020,7 @@ html, body { max-width: 100%; overflow-x: hidden; }
   <div class="nav-links">
     <a href="#how">How it works</a>
     <a href="#pricing">Pricing</a>
-    <a href="#" id="history-btn" onclick="toggleHistory();return false;" style="display:none;">History</a>
+    <a href="#" id="history-btn" onclick="toggleHistory();return false;" style="display:none;">My reports</a>
     <a href="#" onclick="openPage('about-page');return false;">About</a>
   </div>
   <a href="#" class="nav-cta" onclick="openApp();return false;">Get my free report</a>
@@ -1791,7 +1791,7 @@ html, body { max-width: 100%; overflow-x: hidden; }
 <!-- HISTORY PANEL -->
 <div class="history-panel" id="history-panel">
   <div class="history-top">
-    <div class="history-title">Report history</div>
+    <div class="history-title">My saved reports</div>
     <button class="history-close" onclick="toggleHistory()">&#215;</button>
   </div>
   <div class="history-items" id="history-list">
@@ -2187,6 +2187,7 @@ var CAP_VAL = {'0':0,'500':500,'1000':1000,'5000':5000,'10000':10000,'10001':150
 var FREE_LIMIT = 1;
 var EMAIL_ENDPOINT = '';
 var S = { ind:null, cap:null, exp:'some', hrs:'20', age:26, goal:null, flow:null, history:[], hustle:'side', loc:null, skill:null, runway:null, team:null, model:null };
+try{ loadHistory(); }catch(e){}
 
 function getDefault(ind){
   var industryIdeas = {
@@ -2858,7 +2859,7 @@ function openReport(idx) {
   var idea = ideas[idx] || ideas[0];
   var sc = idea.score; var v = getVerdict(sc); var gr = getGrade(sc);
   var age = S.age||26; var cap = CAP_VAL[S.cap||'0']||0;
-  addHistory(idea.title, v.v, sc, gr.g);
+  addHistory(idea.title, v.v, sc, gr.g, {kind:'builtin', type:S.ind, capital:'From $'+(idea.minCost||0).toLocaleString(), time:idea.timeToRev, revenue:idea.revenue, ai:(typeof AIX!=='undefined'&&AIX[idea.title])?AIX[idea.title][0]:null});
   var isNew = !!NEW_IDEAS[idea.title];
   var law = getBusinessLaw(S.ind, idea.title);
   var ageNote = age<=22 ? 'At '+age+', time is your biggest asset. You can try, fail, and iterate faster than older founders.'
@@ -3016,10 +3017,18 @@ function openReport(idx) {
 }
 
 // ── HISTORY ──
-function addHistory(title, verdict, score, grade) {
+function histEsc(t) {
+  return String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+function addHistory(title, verdict, score, grade, extra) {
   var entry = {title:title,verdict:verdict,score:score,grade:grade,
     date:new Date().toLocaleDateString(),time:new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}),
     industry:S.ind||'', age:S.age, cap:S.cap, exp:S.exp};
+  if (extra) { for (var k in extra) { entry[k] = extra[k]; } }
+  S.history = S.history.filter(function(h){
+    return !(h.title === title && (h.industry || '') === (entry.industry || '') && (h.kind || '') === (entry.kind || ''));
+  });
   S.history.unshift(entry);
   if(S.history.length>20) S.history.pop();
   // Persist to localStorage
@@ -3040,18 +3049,83 @@ function renderHistory(){
   var list = document.getElementById('history-list');
   if(!list) return;
   if(!S.history.length){ list.innerHTML='<div class="history-empty">No reports yet</div>'; return; }
-  list.innerHTML = S.history.map(function(i,idx){
+  var head = '<div style="font-size:11px;color:var(--muted);margin-bottom:10px;line-height:1.5;">Saved in this browser only. Tick two or three reports to compare them side by side.</div>'+
+    '<div id="hist-msg" style="font-size:12px;color:var(--maybe);min-height:16px;margin-bottom:6px;"></div>'+
+    '<div style="display:flex;gap:8px;margin-bottom:12px;">'+
+    '<button class="btn btn-solid" style="font-size:12px;padding:8px 12px;" onclick="compareSaved()">Compare selected</button>'+
+    '<button class="btn btn-outline" style="font-size:12px;padding:8px 12px;" onclick="clearHistory()">Clear all</button></div>';
+  list.innerHTML = head + S.history.map(function(i,idx){
     return '<div class="history-item">'+
-      '<div class="history-item-title">'+i.title+'</div>'+
+      '<label style="display:flex;gap:8px;align-items:flex-start;cursor:pointer;">'+
+      '<input type="checkbox" class="hist-pick" value="'+idx+'" style="margin-top:2px;">'+
+      '<div style="flex:1;">'+
+      '<div class="history-item-title">'+histEsc(i.title)+'</div>'+
       '<div class="history-item-meta">'+
-      '<span class="v-pill '+(i.verdict==='GO'?'v-go':i.verdict==='MAYBE'?'v-maybe':'v-nogo')+'" style="font-size:10px;">'+i.verdict+'</span>'+
-      (i.grade?'<span style="font-size:11px;font-weight:700;color:var(--ink);">'+i.grade+'</span>':'')+
-      '<span>'+i.score+'/100</span>'+
-      '<span style="color:var(--faint);">'+i.date+'</span>'+
+      '<span class="v-pill '+(i.verdict==='GO'?'v-go':i.verdict==='MAYBE'?'v-maybe':'v-nogo')+'" style="font-size:10px;">'+histEsc(i.verdict)+'</span>'+
+      (i.grade?'<span style="font-size:11px;font-weight:700;color:var(--ink);">'+histEsc(i.grade)+'</span>':'')+
+      '<span>'+histEsc(i.score)+'/100</span>'+
+      '<span style="color:var(--faint);">'+histEsc(i.date)+'</span>'+
       '</div>'+
-      (i.industry?'<div style="font-size:10px;color:var(--faint);margin-top:3px;">'+i.industry+(i.age?' &middot; Age '+i.age:'')+'</div>':'')+
+      ((i.type||i.industry)?'<div style="font-size:10px;color:var(--faint);margin-top:3px;">'+histEsc(i.type||i.industry)+(i.age?' &middot; Age '+histEsc(i.age):'')+'</div>':'')+
+      '</div></label>'+
+      '<button onclick="removeHistory('+idx+')" style="background:none;border:none;color:var(--muted);font-size:11px;cursor:pointer;padding:6px 0 0 24px;text-decoration:underline;">Remove</button>'+
       '</div>';
   }).join('');
+}
+
+function removeHistory(idx) {
+  S.history.splice(idx, 1);
+  try{ localStorage.setItem('rh', JSON.stringify(S.history)); }catch(e){}
+  renderHistory();
+}
+
+function clearHistory() {
+  S.history = [];
+  try{ localStorage.setItem('rh', JSON.stringify(S.history)); }catch(e){}
+  renderHistory();
+}
+
+function compareSaved() {
+  var picks = [];
+  document.querySelectorAll('.hist-pick:checked').forEach(function(b){
+    var h = S.history[parseInt(b.value)]; if (h) picks.push(h);
+  });
+  var msg = document.getElementById('hist-msg');
+  if (picks.length < 2) { if (msg) msg.textContent = 'Tick at least two reports to compare.'; return; }
+  if (picks.length > 3) { if (msg) msg.textContent = 'Pick at most three reports.'; return; }
+  if (msg) msg.textContent = '';
+  var rows = [
+    ['Verdict', function(h){ return h.verdict; }],
+    ['Score', function(h){ return h.score + '/100'; }],
+    ['Type or industry', function(h){ return h.type || h.industry || '-'; }],
+    ['Capital needed', function(h){ return h.capital || '-'; }],
+    ['Time to first revenue', function(h){ return h.time || '-'; }],
+    ['Est. revenue', function(h){ return h.revenue || '-'; }],
+    ['AI exposure', function(h){ return (h.ai != null && h.ai !== '') ? h.ai + '/10' : '-'; }],
+    ['Saved', function(h){ return h.date; }]
+  ];
+  var cell = 'padding:10px 8px;border-bottom:1px solid var(--border);font-size:13px;vertical-align:top;';
+  var table = '<table style="width:100%;border-collapse:collapse;"><tr><td style="' + cell + '"></td>' +
+    picks.map(function(h){ return '<td style="' + cell + 'font-weight:700;">' + histEsc(h.title) + '</td>'; }).join('') + '</tr>' +
+    rows.map(function(r){
+      return '<tr><td style="' + cell + 'color:var(--muted);font-size:12px;">' + r[0] + '</td>' +
+        picks.map(function(h){ return '<td style="' + cell + '">' + histEsc(r[1](h)) + '</td>'; }).join('') + '</tr>';
+    }).join('') + '</table>';
+  var old = document.getElementById('cmp-modal'); if (old) old.remove();
+  var m = document.createElement('div');
+  m.id = 'cmp-modal';
+  m.setAttribute('style', 'position:fixed;top:0;left:0;right:0;bottom:0;z-index:500;background:rgba(13,17,23,.55);display:flex;align-items:center;justify-content:center;padding:16px;');
+  m.onclick = function(e){ if (e.target === m) closeSavedCompare(); };
+  m.innerHTML = '<div style="background:#fff;border-radius:12px;max-width:760px;width:100%;max-height:90vh;overflow:auto;padding:20px;">' +
+    '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;"><div style="font-size:16px;font-weight:700;">Compare saved reports</div>' +
+    '<button onclick="closeSavedCompare()" style="background:none;border:none;font-size:22px;cursor:pointer;color:var(--muted);">&#215;</button></div>' +
+    table +
+    '<div style="font-size:10px;color:var(--faint);margin-top:12px;line-height:1.6;">Scores, costs, revenue, and AI exposure are general estimates, not measured data. Reports are saved in this browser only.</div></div>';
+  document.body.appendChild(m);
+}
+
+function closeSavedCompare() {
+  var m = document.getElementById('cmp-modal'); if (m) m.remove();
 }
 
 // ── WAITLIST ──
@@ -3849,6 +3923,7 @@ function showIdeaReport(r) {
     '<div style="margin-top:8px;"><button class="btn btn-outline" style="width:100%;justify-content:center;" onclick="goStep(\'flow-select\')">&#8592; Try a different flow</button></div>';
 
   showScreen('idea-result');
+  (function(){ var mt=/Matched to: ([^.]*)\./.exec(r.oneLiner||''); addHistory(r.title||'Your idea', r.verdict, sc, grade, {kind:'idea', industry:'', type:(mt?mt[1]:'Your idea'), capital:(r.requirements&&r.requirements.capital)||'', time:r.marketTrend||'', ai:(r.aiExposure?r.aiExposure[0]:null)}); })();
 
   // Animate score counter
   var target=sc; var startTime=null; var counter=document.getElementById('score-counter');
